@@ -1,0 +1,1263 @@
+import React, { Suspense } from 'react';
+import { useInView } from 'react-intersection-observer';
+// eslint-disable-next-line no-unused-vars
+import { motion } from 'framer-motion';
+import { Wand2, Smartphone, Box, Film, Star } from 'lucide-react';
+import Navbar from './components/Navbar';
+import ContactCard from './components/ContactCard';
+import BlobBackground from './components/BlobBackground';
+
+const SECTION_GAP = 140;
+
+/* ------------------ Lazy-loaded Spline ---------------------------
+   React.lazy defers the ~1MB Spline runtime bundle until a scene
+   actually needs to mount. Combined with LazySplineStage below, the
+   initial page load and scroll stay smooth even when UI/UX and
+   Clients sections are off-screen.                                   */
+const Spline = React.lazy(() => import('@splinetool/react-spline'));
+
+/* --------------------- Design Tokens ----------------------------- */
+const C = {
+  ink: "#06070E",
+  pink: "#F472B6",
+  magenta: "#EC4899",
+  purple: "#A855F7",
+  lilac: "#C084FC",
+  blue: "#60A5FA",
+  sky: "#A5F3FC",
+  cyan: "#22D3EE",
+  yellow: "#FACC15",
+  red: "#DC2626",
+  white70: "rgba(255,255,255,0.7)",
+  white60: "rgba(255,255,255,0.6)",
+  white55: "rgba(255,255,255,0.55)",
+  white50: "rgba(255,255,255,0.5)",
+  white45: "rgba(255,255,255,0.45)",
+  line: "rgba(255,255,255,0.10)",
+};
+
+const glass = {
+  background: "rgba(255, 255, 255, 0.05)",
+  border: `1px solid rgba(255, 255, 255, 0.1)`,
+};
+
+const glassDark = {
+  background: "rgba(255, 255, 255, 0.04)",
+  border: `1px solid rgba(255, 255, 255, 0.08)`,
+};
+
+const centered = () => ({
+  width: "100%",
+  maxWidth: 1280,
+  marginLeft: "auto",
+  marginRight: "auto",
+  paddingLeft: "clamp(24px, 4vw, 48px)",
+  paddingRight: "clamp(24px, 4vw, 48px)",
+  position: "relative",
+});
+
+const gradText = (grad) => ({
+  background: grad,
+  WebkitBackgroundClip: "text",
+  WebkitTextFillColor: "transparent",
+  backgroundClip: "text",
+});
+
+/* --------------------- Motion Variants --------------------------- */
+const staggerParent = {
+  hidden: {},
+  visible: {
+    transition: { staggerChildren: 0.12, delayChildren: 0.1 },
+  },
+};
+
+const staggerChild = {
+  hidden: { opacity: 0, y: 32 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.7, ease: [0.4, 0, 0.2, 1] },
+  },
+};
+
+/* --------------------- Reveal wrapper ----------------------------
+   viewport={{ once: true }} — animation fires a single time when
+   first intersecting, then framer-motion stops observing. Scrolling
+   back up no longer re-triggers layout/opacity work.                 */
+const Reveal = ({ children, delay = 0, style = {}, className }) => (
+  <motion.div
+    className={className}
+    initial={{ opacity: 0, y: 40 }}
+    whileInView={{ opacity: 1, y: 0 }}
+    viewport={{ once: true, margin: "-60px 0px" }}
+    transition={{ duration: 0.8, delay: delay / 1000, ease: [0.4, 0, 0.2, 1] }}
+    style={style}
+  >
+    {children}
+  </motion.div>
+);
+
+const StaggerGrid = ({ children, style = {}, className }) => (
+  <motion.div
+    className={className}
+    initial="hidden"
+    whileInView="visible"
+    viewport={{ once: true, margin: "-60px 0px" }}
+    variants={staggerParent}
+    style={style}
+  >
+    {children}
+  </motion.div>
+);
+
+const StaggerItem = ({ children, style = {} }) => (
+  <motion.div variants={staggerChild} style={style}>
+    {children}
+  </motion.div>
+);
+
+/* -------------------- Spline Scenes ------------------------------ */
+const SPLINE_COACHI = "https://prod.spline.design/Q9yULB1LD4F1k88n/scene.splinecode";
+const SPLINE_DHIMAN = "https://prod.spline.design/nbVgkq0iu6QLNfjC/scene.splinecode";
+
+const splineFill = { width: "100%", height: "100%" };
+
+/* Lightweight placeholder shown while the Spline bundle/scene loads.
+   Fixed-size so the layout never jumps when the 3D model takes over. */
+const SplineLoader = () => (
+  <div className="loading-spinner">Loading 3D Experience...</div>
+);
+
+/* LazySplineStage
+   Uses react-intersection-observer so the heavy Spline canvas only
+   mounts while the container is actually in the viewport. When the
+   user scrolls away the component unmounts, dropping CPU/GPU use.   */
+const LazySplineStage = React.memo(({ scene, containerStyle, wrapperStyle }) => {
+  const { ref, inView } = useInView({
+    threshold: 0.01,
+    rootMargin: '400px 0px',
+    triggerOnce: false,
+  });
+
+  return (
+    <div ref={ref} style={{ ...containerStyle, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ ...wrapperStyle, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {inView ? (
+          <Suspense fallback={<div className="loading-spinner">Loading 3D Experience...</div>}>
+            <Spline scene={scene} style={splineFill} renderOnDemand />
+          </Suspense>
+        ) : (
+          <SplineLoader />
+        )}
+      </div>
+    </div>
+  );
+});
+
+/* Pure-CSS glowing bubble — replaces the Spline Sphere.
+   Paints on its own compositor layer (via translateZ in global CSS),
+   so the float + halo animation costs ~0 CPU once mounted.            */
+const GlowingBubble = () => {
+  const { ref, inView } = useInView({
+    threshold: 0.01,
+    rootMargin: "300px 0px",
+  });
+
+  return (
+    <div
+      ref={ref}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: "100%",
+        minHeight: 640,
+        margin: "0 auto",
+      }}
+    >
+      {inView && (
+        <motion.div
+          className="glow-bubble"
+          initial={{ opacity: 0, scale: 0.85 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 1.1, ease: [0.4, 0, 0.2, 1] }}
+        >
+          <div className="glow-bubble__halo" />
+          <div className="glow-bubble__ring glow-bubble__ring--lg" />
+          <div className="glow-bubble__ring glow-bubble__ring--sm" />
+          <motion.div
+            className="glow-bubble__orb"
+            animate={{ y: [0, -18, 0], rotate: [0, 2, 0] }}
+            transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
+          >
+            <div className="glow-bubble__shine" />
+          </motion.div>
+        </motion.div>
+      )}
+    </div>
+  );
+};
+
+const CoachiScene = () => (
+  <div
+    style={{
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      width: '100%',
+      margin: '0 auto',
+      textAlign: 'center',
+    }}
+  >
+    <motion.div
+      initial={{ opacity: 0 }}
+      whileInView={{ opacity: 1 }}
+      viewport={{ once: true, amount: 0.3 }}
+      transition={{ duration: 1.2, ease: 'easeOut' }}
+      style={{
+        width: 'min(100vw, 1600px)',
+        minHeight: 850,
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: -160,
+        overflow: 'visible',
+      }}
+    >
+      <LazySplineStage
+        scene={SPLINE_COACHI}
+        containerStyle={{
+          width: '100%',
+          minHeight: 850,
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}
+        wrapperStyle={{
+          width: '100%',
+          minHeight: 850,
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}
+      />
+    </motion.div>
+  </div>
+);
+
+const DhimanScene = () => (
+  <div
+    style={{
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      width: '100%',
+      margin: '0 auto',
+      textAlign: 'center',
+    }}
+  >
+    <motion.div
+      initial={{ opacity: 0, scale: 0.92 }}
+      whileInView={{ opacity: 1, scale: 1 }}
+      viewport={{ once: true, amount: 0.3 }}
+      transition={{ duration: 1.2, ease: 'easeOut' }}
+      style={{
+        width: '100%',
+        maxWidth: 1100,
+        height: 750,
+        display: 'grid',
+        placeItems: 'center',
+        transform: 'scale(0.85)',
+        transformOrigin: 'center center',
+        willChange: 'transform, opacity',
+        overflow: 'visible',
+      }}
+    >
+      <LazySplineStage
+        scene={SPLINE_DHIMAN}
+        containerStyle={{
+          width: '100%',
+          height: 750,
+          display: 'grid',
+          placeItems: 'center',
+          overflow: 'visible',
+        }}
+        wrapperStyle={{
+          width: '100%',
+          height: 750,
+          display: 'grid',
+          placeItems: 'center',
+          overflow: 'visible',
+        }}
+      />
+    </motion.div>
+  </div>
+);
+
+/* -------------------------- Hero --------------------------------- */
+const Hero = () => (
+  <section
+    id="top"
+    style={{ position: "relative", isolation: "isolate", paddingTop: 180, paddingBottom: 120 }}
+  >
+    <div style={{ ...centered(), textAlign: "center" }}>
+      <Reveal>
+        <h1
+          className="font-display"
+          style={{
+            fontSize: "clamp(2.4rem, 6.5vw, 5rem)",
+            fontWeight: 800,
+            lineHeight: 1.05,
+            letterSpacing: "-0.035em",
+            color: "rgba(255,255,255,0.95)",
+            margin: 0,
+          }}
+        >
+          <span style={gradText("linear-gradient(90deg,#22D3EE,#C084FC,#F472B6)")}>
+            Not just design
+          </span>{" "}
+          — I create digital experiences that demand attention and leave a mark.
+        </h1>
+      </Reveal>
+
+      <Reveal delay={150}>
+        <p
+          style={{
+            margin: "32px auto 0",
+            maxWidth: 600,
+            fontSize: 16,
+            lineHeight: 1.85,
+            color: C.white60,
+            letterSpacing: "0.005em",
+          }}
+        >
+          Crafting bold, immersive digital experiences that captivate and leave a
+          lasting impression. Graphic Designer &amp; UI/UX Designer with 5+ years
+          of experience creating impactful visual and digital experiences.
+        </p>
+      </Reveal>
+
+      <Reveal delay={280}>
+        <div style={{ display: "inline-flex", gap: 12, marginTop: 48 }}>
+          <a
+            href="#graphic-design"
+            className="hero-cta"
+            style={{
+              padding: "12px 28px",
+              fontSize: 12,
+              fontWeight: 600,
+              textTransform: "uppercase",
+              letterSpacing: "0.18em",
+              color: "#fff",
+              textDecoration: "none",
+              borderRadius: 14,
+              background: "linear-gradient(135deg,rgba(168,85,247,0.2),rgba(37,99,235,0.2))",
+              border: "1px solid rgba(168,85,247,0.25)",
+              boxShadow: "0 8px 24px -8px rgba(168,85,247,0.2)",
+              transition: "transform 250ms ease-out, box-shadow 250ms ease-out",
+            }}
+          >
+            View Work
+          </a>
+          <a
+            href="#contact"
+            className="hero-cta-ghost"
+            style={{
+              padding: "12px 28px",
+              fontSize: 12,
+              fontWeight: 600,
+              textTransform: "uppercase",
+              letterSpacing: "0.18em",
+              color: C.white70,
+              textDecoration: "none",
+              borderRadius: 14,
+              ...glass,
+              transition: "transform 250ms ease-out",
+            }}
+          >
+            Get in Touch
+          </a>
+        </div>
+      </Reveal>
+
+      <Reveal delay={400}>
+        <div
+          style={{
+            marginTop: 72,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexWrap: "wrap",
+            gap: 0,
+          }}
+        >
+          <StatPill number="5+" label="Years Graphics" from={C.cyan} to={C.purple} />
+          <div style={{ width: 1, height: 48, background: C.line, margin: "0 32px" }} />
+          <StatPill number="2+" label="Years UI/UX" from={C.blue} to={C.sky} />
+        </div>
+      </Reveal>
+    </div>
+  </section>
+);
+
+const StatPill = ({ number, label, from, to }) => (
+  <div style={{ textAlign: "center" }}>
+    <div
+      className="font-display"
+      style={{
+        fontSize: 60,
+        fontWeight: 700,
+        lineHeight: 1,
+        ...gradText(`linear-gradient(180deg,${from},${to})`),
+      }}
+    >
+      {number}
+    </div>
+    <div
+      style={{
+        marginTop: 10,
+        fontSize: 10,
+        fontWeight: 500,
+        textTransform: "uppercase",
+        letterSpacing: "0.32em",
+        color: C.white45,
+      }}
+    >
+      {label}
+    </div>
+  </div>
+);
+
+/* ------------------------ About card ----------------------------- */
+const AboutBio = () => (
+  <section id="about" style={{ ...centered(), paddingTop: 8, paddingBottom: 0 }}>
+    <Reveal>
+      <div
+        style={{
+          borderRadius: 24,
+          padding: "40px 48px",
+          ...glass,
+          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.08), 0 16px 48px -12px rgba(0,0,0,0.3)",
+        }}
+      >
+        <p style={{ fontSize: 16, lineHeight: 1.95, color: "rgba(255,255,255,0.82)", margin: 0 }}>
+          I'm a Graphic Designer and UI/UX Designer with over 5 years of
+          experience, focused on creating visually compelling and meaningful
+          digital experiences.
+        </p>
+        <p style={{ marginTop: 20, marginBottom: 0, fontSize: 16, lineHeight: 1.95, color: "rgba(255,255,255,0.82)" }}>
+          I combine creativity with strategy to deliver high-quality work across
+          multiple disciplines, including 3D, visual effects, and digital content.
+        </p>
+      </div>
+    </Reveal>
+  </section>
+);
+
+/* ---------------------- Experience ------------------------------- */
+const ExperienceSection = () => (
+  <section id="experience" style={{ ...centered(), paddingTop: SECTION_GAP, paddingBottom: 0 }}>
+    <Reveal>
+      <h2
+        className="font-display"
+        style={{
+          position: "relative",
+          display: "inline-block",
+          fontSize: "clamp(2.5rem, 5vw, 3.5rem)",
+          fontWeight: 700,
+          letterSpacing: "-0.03em",
+          color: "#fff",
+          margin: 0,
+        }}
+      >
+        Experience
+        <span
+          style={{
+            position: "absolute",
+            bottom: -10,
+            left: 0,
+            height: 3,
+            width: 80,
+            borderRadius: 9999,
+            background: "linear-gradient(90deg,#22D3EE,#A855F7 60%,transparent)",
+          }}
+        />
+      </h2>
+    </Reveal>
+
+    <StaggerGrid className="exp-grid" style={{ marginTop: 56 }}>
+      <StaggerItem>
+        <ExperienceCard
+          tag="Last Job"
+          title="The Office, SA"
+          subtitle="Graphic & UI/UX Designer"
+          subtitleColor={C.cyan}
+          bullets={[
+            "Orchestrating visual identities and high-impact marketing collateral for premium corporate clients across Saudi Arabia.",
+            "Implementing grid-based design systems that unify brand messaging across multiple digital and physical touchpoints.",
+          ]}
+          showIcon
+        />
+      </StaggerItem>
+
+      <StaggerItem>
+        <ExperienceCard
+          tag="Past Job"
+          title="Al Metrek Holding Group"
+          subtitle="Graphic Designer & Content Writer"
+          subtitleColor={C.lilac}
+          paragraph={
+            "\u201CSpecialized in translating complex holding strategies into engaging visual narratives and social media content.\u201D"
+          }
+          compact
+        />
+      </StaggerItem>
+    </StaggerGrid>
+
+    <StaggerGrid className="skill-grid" style={{ marginTop: 40 }}>
+      {[
+        { icon: Wand2,      label: "Graphic Design", sub: "Branding & Social Media", color: C.pink },
+        { icon: Smartphone, label: "UI/UX",          sub: "Web & App",              color: C.lilac },
+        { icon: Box,        label: "3D & Interior",  sub: "Beginner",               color: "#EF4444" },
+        { icon: Film,       label: "Video Editing",  sub: "Video Content",          color: C.blue },
+      ].map((s) => (
+        <StaggerItem key={s.label}>
+          <SkillCard {...s} />
+        </StaggerItem>
+      ))}
+    </StaggerGrid>
+  </section>
+);
+
+const ExperienceCard = React.memo(({
+  tag, title, subtitle, subtitleColor, bullets, paragraph, showIcon, compact,
+}) => (
+  <div
+    className="exp-card"
+    style={{
+      position: "relative",
+      height: "100%",
+      overflow: "hidden",
+      borderRadius: 22,
+      padding: 32,
+      ...glassDark,
+      transition: "transform 400ms ease-out, box-shadow 400ms ease-out",
+    }}
+  >
+    <div style={{ position: "relative", display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16 }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ fontSize: 10, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.32em", color: C.white45 }}>
+          {tag}
+        </span>
+        <h3 style={{ margin: "12px 0 0", fontSize: 21, fontWeight: 600, letterSpacing: "-0.01em", color: "#fff" }}>
+          {title}
+        </h3>
+        <p style={{ margin: "5px 0 0", fontSize: 13, fontWeight: 500, color: subtitleColor }}>
+          {subtitle}
+        </p>
+
+        {bullets && (
+          <ul style={{ marginTop: 24, marginBottom: 0, padding: 0, listStyle: "none" }}>
+            {bullets.map((b, i) => (
+              <li key={i} style={{ display: "flex", gap: 12, marginBottom: 14, fontSize: 13, lineHeight: 1.7, color: C.white70 }}>
+                <Star style={{ marginTop: 3, width: 14, height: 14, flexShrink: 0, color: i === 0 ? C.cyan : C.lilac, fill: "currentColor" }} />
+                <span>{b}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {paragraph && (
+          <p style={{ marginTop: 24, marginBottom: 0, fontSize: 13, fontStyle: "italic", lineHeight: 1.8, color: "rgba(255,255,255,0.60)" }}>
+            {paragraph}
+          </p>
+        )}
+      </div>
+
+      {showIcon && !compact && (
+        <div style={{ position: "relative", width: 64, height: 64, flexShrink: 0, borderRadius: 14, ...glass }}>
+          <svg viewBox="0 0 24 24" style={{ position: "absolute", inset: 0, margin: "auto", width: 32, height: 32, color: C.white60 }}>
+            <path fill="none" stroke="currentColor" strokeWidth="1.4" d="M12 3C7 3 3 6.5 3 11c0 3 2.2 5.5 5 5.8.4 0 .7-.3.7-.7 0-.2-.1-.4-.2-.5-.3-.3-.5-.7-.5-1.1 0-.9.7-1.5 1.5-1.5H12c4 0 7-2.5 7-5.5S16.5 3 12 3Z" />
+            <circle cx="7.5" cy="10" r="1" fill="currentColor" />
+            <circle cx="10.5" cy="7" r="1" fill="currentColor" />
+            <circle cx="14" cy="7" r="1" fill="currentColor" />
+            <circle cx="16.5" cy="10" r="1" fill="currentColor" />
+          </svg>
+        </div>
+      )}
+    </div>
+  </div>
+));
+
+const SkillCard = React.memo(({ icon, label, sub, color }) => {
+  const Icon = icon;
+  return (
+    <div
+      className="skill-card"
+      style={{
+        position: "relative",
+        overflow: "hidden",
+        borderRadius: 18,
+        padding: "28px 20px",
+        textAlign: "center",
+        ...glass,
+        transition: "transform 300ms ease-out, box-shadow 300ms ease-out",
+      }}
+    >
+      <div
+        style={{
+          margin: "0 auto",
+          width: 44,
+          height: 44,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: 13,
+          background: `${color}18`,
+          border: `1px solid ${color}40`,
+        }}
+      >
+        <Icon style={{ width: 20, height: 20, color }} />
+      </div>
+      <div style={{ marginTop: 18, fontSize: 14, fontWeight: 600, letterSpacing: "-0.01em", color: "#fff" }}>
+        {label}
+      </div>
+      <div style={{ marginTop: 5, fontSize: 10, fontWeight: 500, textTransform: "uppercase", letterSpacing: "0.22em", color: C.white45 }}>
+        {sub}
+      </div>
+    </div>
+  );
+});
+
+/* ------------------- Creative Graphic Design (PROMO) ------------
+   Pure CSS 3D + Framer Motion. No Spline. Intersection-observed:
+   the whole floating stage unmounts when the section is off-screen
+   so CPU cost is zero at the top of the page.                       */
+const PROMO_CARDS = [
+  { id: 1, tag: "Rotana",          image: "https://picsum.photos/seed/rotana/800/500",     width: 46, top: 0,  left: 0,  delay: 0.0, duration: 6.5 },
+  { id: 2, tag: "Expertise",       image: "https://picsum.photos/seed/expertise/800/500",  width: 40, top: 4,  left: 60, delay: 0.5, duration: 7.2 },
+  { id: 3, tag: "Visual Designer", image: "https://picsum.photos/seed/visualds/800/500",   width: 46, top: 42, left: 2,  delay: 1.0, duration: 6.8 },
+  { id: 4, tag: "Portrait",        image: "https://picsum.photos/seed/portrait/800/500",   width: 38, top: 46, left: 60, delay: 1.5, duration: 7.8 },
+  { id: 5, tag: "Connect",         image: "https://picsum.photos/seed/connect/800/500",    width: 46, top: 82, left: 4,  delay: 2.0, duration: 6.2 },
+  { id: 6, tag: "Get In Touch",    image: "https://picsum.photos/seed/touch/800/500",      width: 40, top: 84, left: 58, delay: 2.5, duration: 8.0 },
+];
+
+const PromoCard = React.memo(({ id, tag, image, width, top, left, delay, duration }) => (
+  <motion.div
+    className="promo-card"
+    style={{
+      top: `${top}%`,
+      left: `${left}%`,
+      width: `${width}%`,
+      zIndex: id,
+    }}
+    initial={{ opacity: 0, y: 30 }}
+    animate={{ opacity: 1, y: 0 }}
+    transition={{ duration: 0.8, delay: delay * 0.15, ease: [0.4, 0, 0.2, 1] }}
+  >
+    <motion.div
+      animate={{ y: [0, -14, 0] }}
+      transition={{ duration, delay, repeat: Infinity, ease: "easeInOut" }}
+    >
+      <motion.div
+        className="promo-card__frame"
+        whileHover={{ rotateY: 0, scale: 1.06 }}
+        transition={{ duration: 0.45, ease: [0.4, 0, 0.2, 1] }}
+        style={{ transform: "rotateY(-20deg)", transformStyle: "preserve-3d" }}
+      >
+        <img
+          className="promo-card__img"
+          src={image}
+          alt={tag}
+          loading="lazy"
+          decoding="async"
+        />
+        <span className="promo-card__tag">{tag}</span>
+      </motion.div>
+    </motion.div>
+  </motion.div>
+));
+
+const GraphicDesignSection = () => {
+  const { ref, inView } = useInView({
+    threshold: 0.01,
+    rootMargin: "300px 0px",
+  });
+
+  return (
+    <section id="graphic-design" ref={ref} className="promo-section">
+      <div className="promo-section__bg" />
+      <div className="promo-layout">
+        <div className="promo-layout__text">
+          <Reveal>
+            <span className="promo-eyebrow">Selected Works</span>
+          </Reveal>
+          <Reveal delay={80}>
+            <h2 className="promo-title font-display">
+              GRAPHIC<br />DESIGN
+            </h2>
+          </Reveal>
+          <Reveal delay={160}>
+            <p className="promo-sub">Project Name</p>
+          </Reveal>
+          <Reveal delay={240}>
+            <p className="promo-desc">
+              A curated set of branding, identity systems, and high-impact
+              digital campaigns — suspended in a floating 3D frame.
+            </p>
+          </Reveal>
+        </div>
+
+        <div className="promo-layout__stage">
+          {inView && (
+            <div className="promo-stage">
+              {PROMO_CARDS.map((c) => (
+                <PromoCard key={c.id} {...c} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+};
+
+
+
+/* ------------------- UI/UX Intro + Projects ---------------------- */
+const UIUXSection = () => (
+  <section id="ui-ux" style={{ ...centered(), paddingTop: SECTION_GAP, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+    <div style={{ textAlign: "center" }}>
+      <Reveal>
+        <div className="font-display" style={{ fontSize: "clamp(2rem, 4vw, 3.5rem)", fontWeight: 700, color: "rgba(255,255,255,0.65)" }}>
+          UI/UX Design
+        </div>
+      </Reveal>
+      <Reveal delay={80}>
+        <div
+          className="font-display"
+          style={{
+            marginTop: 2,
+            fontSize: "clamp(2.8rem, 6vw, 4.75rem)",
+            fontWeight: 800,
+            letterSpacing: "-0.03em",
+            ...gradText("linear-gradient(90deg,#60A5FA 0%,#C084FC 60%,#F472B6 100%)"),
+          }}
+        >
+          Experience
+        </div>
+      </Reveal>
+      <Reveal delay={160}>
+        <p style={{ margin: "20px auto 0", maxWidth: 520, fontSize: 15, lineHeight: 1.8, color: C.white55 }}>
+          I design intuitive, user-centered digital experiences that combine
+          functionality with visual impact. Each project is crafted with a deep
+          understanding of user behavior, ensuring seamless interaction and
+          meaningful engagement.
+        </p>
+      </Reveal>
+    </div>
+
+    <UIProjectBlock
+      title="COACHEI APP"
+      description="Redefining the shopping journey through intentional micro-interactions and a friction-less checkout architecture. This project focused on reducing cognitive load during high-ticket transactions."
+      visual={<CoachiScene />}
+      tight
+    />
+
+    <UIProjectBlock
+      title="DHIMAN 4×4"
+      description="An All-In-One Mobile App For Off-Road Enthusiasts, Offering A Complete Ecosystem For Upgrading And Maintaining 4×4 Vehicles. The App Allows Users To Explore And Purchase Mechanical Parts, Performance And Off-Road Accessories, As Well As Book Installation And Maintenance Services."
+      visual={<DhimanScene />}
+      pullUp={-160}
+    />
+  </section>
+);
+
+const UIProjectBlock = ({ title, description, visual, tight, pullUp }) => (
+  <div style={{ marginTop: SECTION_GAP, overflow: "visible" }}>
+    {visual ? (
+      visual
+    ) : (
+      <Reveal>
+        <div
+          style={{
+            width: "100%",
+            aspectRatio: "16 / 9",
+            borderRadius: 24,
+            overflow: "hidden",
+            position: "relative",
+            ...glass,
+            background:
+              "radial-gradient(80% 60% at 30% 20%, rgba(96,165,250,0.22), transparent 70%)," +
+              "radial-gradient(70% 60% at 75% 80%, rgba(168,85,247,0.22), transparent 70%)," +
+              "linear-gradient(135deg,#0b0d18 0%, #111429 60%, #08090f 100%)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <span
+            className="font-display"
+            style={{
+              fontSize: "clamp(2.5rem, 7vw, 5.5rem)",
+              fontWeight: 800,
+              letterSpacing: "-0.04em",
+              ...gradText("linear-gradient(90deg,#A5F3FC,#C084FC,#F472B6)"),
+              opacity: 0.9,
+            }}
+          >
+            {title}
+          </span>
+        </div>
+      </Reveal>
+    )}
+    <Reveal delay={120}>
+      <div
+        style={{
+          margin: `${pullUp != null ? `${pullUp}px` : tight ? "-80px" : "48px"} auto 0`,
+          maxWidth: 640,
+          textAlign: "center",
+          position: "relative",
+          zIndex: 2,
+        }}
+      >
+        <h3 className="font-display" style={{ margin: 0, fontSize: 32, fontWeight: 700, letterSpacing: "-0.02em", color: "#fff" }}>
+          {title}
+        </h3>
+        <p style={{ margin: "16px 0 0", fontSize: 14, lineHeight: 1.9, color: C.white55 }}>
+          {description}
+        </p>
+      </div>
+    </Reveal>
+  </div>
+);
+
+
+/* --------------------- Footer ------------------------------------ */
+const Footer = () => (
+  <footer style={{ ...centered(), paddingBottom: 40 }}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 8,
+        borderTop: `1px solid ${C.line}`,
+        paddingTop: 24,
+        textAlign: "center",
+        fontSize: 10,
+        textTransform: "uppercase",
+        letterSpacing: "0.22em",
+        color: "rgba(255,255,255,0.28)",
+      }}
+    >
+      <span>© 2026 Abdulmalik</span>
+      <span>Designed · Coded · Crafted</span>
+    </div>
+  </footer>
+);
+
+/* =========================== APP ================================= */
+export default function Portfolio() {
+  return (
+    <div
+      style={{
+        position: "relative",
+        minHeight: "100vh",
+        overflowX: "hidden",
+        width: "100%",
+        background: "transparent",
+        color: "#fff",
+        fontFamily: "'Manrope', ui-sans-serif, system-ui, -apple-system, sans-serif",
+        WebkitFontSmoothing: "antialiased",
+        MozOsxFontSmoothing: "grayscale",
+      }}
+    >
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&family=Sora:wght@500;600;700;800&display=swap');
+
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; width: 100%; }
+        html { scroll-behavior: smooth; scrollbar-gutter: stable; }
+        body {
+          font-family: 'Manrope', ui-sans-serif, system-ui, -apple-system, sans-serif;
+          background: #06070E;
+          color: #fff;
+          -webkit-font-smoothing: antialiased;
+        }
+
+        .font-display { font-family: 'Sora', 'Manrope', sans-serif; letter-spacing: -0.02em; }
+        a { color: inherit; }
+        ::selection { background: rgba(34,211,238,0.28); color: #fff; }
+
+        @keyframes spline-spin { to { transform: rotate(360deg); } }
+
+        .loading-spinner {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 14px;
+          width: 100%;
+          height: 100%;
+          min-height: 120px;
+          font-size: 11px;
+          font-weight: 500;
+          letter-spacing: 0.28em;
+          text-transform: uppercase;
+          color: rgba(255,255,255,0.45);
+        }
+        .loading-spinner::before {
+          content: "";
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          border: 2px solid rgba(255,255,255,0.12);
+          border-top-color: rgba(255,255,255,0.55);
+          animation: spline-spin 900ms linear infinite;
+        }
+
+        .nav-link { transition: color 250ms ease-out; }
+        .nav-link:hover { color: #fff; }
+        .hire-btn:hover {
+          transform: translateY(-2px);
+          box-shadow: inset 0 0 0 1px rgba(255,255,255,0.18), 0 14px 40px -8px rgba(34,211,238,0.7);
+        }
+
+        .hero-cta:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 16px 48px -8px rgba(168,85,247,0.6);
+        }
+        .hero-cta-ghost:hover { transform: translateY(-2px); }
+
+        .exp-card:hover {
+          transform: translateY(-4px);
+          box-shadow: 0 24px 64px -12px rgba(34,211,238,0.1);
+        }
+        .skill-card:hover {
+          transform: translateY(-4px) scale(1.02);
+          box-shadow: 0 16px 48px -8px rgba(37,99,235,0.22);
+        }
+
+        /* ----- PROMO Graphic Design section (Pure CSS 3D museum) ----- */
+        .promo-section {
+          position: relative;
+          width: 100%;
+          padding: ${SECTION_GAP}px clamp(24px, 4vw, 48px) 40px;
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          overflow: hidden;
+        }
+        .promo-section__bg {
+          position: absolute;
+          inset: 0;
+          background:
+            radial-gradient(45% 55% at 72% 38%, rgba(168,85,247,0.22), transparent 70%),
+            radial-gradient(38% 45% at 22% 78%, rgba(96,165,250,0.15), transparent 75%),
+            radial-gradient(50% 55% at 50% 50%, rgba(12,14,28,0.35), transparent 75%);
+          pointer-events: none;
+          z-index: 0;
+        }
+        .promo-layout {
+          position: relative;
+          z-index: 1;
+          width: 100%;
+          max-width: 1280px;
+          margin: 0 auto;
+          display: grid;
+          grid-template-columns: 1fr;
+          align-items: center;
+          gap: 56px;
+          text-align: center;
+        }
+        @media (min-width: 1024px) {
+          .promo-layout {
+            grid-template-columns: 1fr 1.15fr;
+            text-align: left;
+            gap: 48px;
+          }
+        }
+
+        .promo-layout__text {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+        }
+        @media (min-width: 1024px) {
+          .promo-layout__text { align-items: flex-start; }
+        }
+
+        .promo-eyebrow {
+          font-size: 10px;
+          font-weight: 600;
+          letter-spacing: 0.36em;
+          text-transform: uppercase;
+          color: rgba(255,255,255,0.55);
+        }
+        .promo-title {
+          font-size: clamp(3rem, 9vw, 6.5rem);
+          font-weight: 900;
+          letter-spacing: -0.04em;
+          line-height: 0.92;
+          margin: 18px 0 0;
+          background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.12) 100%);
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          background-clip: text;
+          text-shadow: 0 0 80px rgba(192,132,252,0.12);
+        }
+        .promo-sub {
+          margin: 20px 0 0;
+          font-size: 12px;
+          font-weight: 600;
+          letter-spacing: 0.5em;
+          text-transform: uppercase;
+          color: rgba(255,255,255,0.55);
+        }
+        .promo-desc {
+          margin: 24px 0 0;
+          max-width: 440px;
+          font-size: 14px;
+          line-height: 1.85;
+          color: rgba(255,255,255,0.52);
+        }
+
+        .promo-layout__stage {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+        }
+        .promo-stage {
+          position: relative;
+          width: 100%;
+          max-width: 720px;
+          aspect-ratio: 1 / 1.2;
+          perspective: 1500px;
+          perspective-origin: 50% 50%;
+          transform-style: preserve-3d;
+        }
+
+        .promo-card {
+          position: absolute;
+          transform-style: preserve-3d;
+          cursor: pointer;
+        }
+        .promo-card:hover { z-index: 99 !important; }
+
+        .promo-card__frame {
+          position: relative;
+          width: 100%;
+          border-radius: 14px;
+          overflow: hidden;
+          border: 1px solid rgba(255,255,255,0.12);
+          background: rgba(255,255,255,0.04);
+          backdrop-filter: blur(10px);
+          -webkit-backdrop-filter: blur(10px);
+          box-shadow:
+            inset 0 1px 0 rgba(255,255,255,0.12),
+            0 20px 50px -14px rgba(0,0,0,0.6);
+          transition: box-shadow 450ms ease-out, border-color 450ms ease-out;
+        }
+        .promo-card:hover .promo-card__frame {
+          border-color: rgba(255,255,255,0.30);
+          box-shadow:
+            inset 0 1px 0 rgba(255,255,255,0.22),
+            0 30px 80px -12px rgba(168,85,247,0.45),
+            0 0 40px -4px rgba(168,85,247,0.35);
+        }
+        .promo-card__img {
+          width: 100%;
+          height: auto;
+          aspect-ratio: 16 / 10;
+          object-fit: cover;
+          display: block;
+        }
+        .promo-card__tag {
+          position: absolute;
+          bottom: 10px;
+          left: 12px;
+          padding: 4px 11px;
+          font-size: 9px;
+          font-weight: 600;
+          text-transform: uppercase;
+          letter-spacing: 0.26em;
+          color: #fff;
+          background: rgba(0,0,0,0.42);
+          backdrop-filter: blur(8px);
+          -webkit-backdrop-filter: blur(8px);
+          border: 1px solid rgba(255,255,255,0.16);
+          border-radius: 9999px;
+        }
+
+        .exp-grid     { display: grid; gap: 24px; grid-template-columns: 1fr; align-items: center; justify-content: center; }
+        .skill-grid   { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; justify-content: center; }
+
+        @media (min-width: 768px) {
+          .exp-grid { grid-template-columns: 1.55fr 1fr; align-items: center; justify-content: center; }
+          .skill-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; justify-content: center; }
+        }
+
+        .gallery-3d-stage { transform-style: preserve-3d; }
+        .gallery-3d-row { gap: 24px; }
+        .gallery-3d-row .floating-frame-slot { width: 280px; margin-right: 0; }
+
+        @media (min-width: 900px) {
+          .gallery-3d-row { gap: 0; flex-wrap: nowrap !important; padding: 40px 80px; }
+          .gallery-3d-row .floating-frame-slot { margin-right: -50px; }
+          .gallery-3d-row .floating-frame-slot:last-child { margin-right: 0; }
+        }
+        @media (min-width: 1280px) {
+          .gallery-3d-row .floating-frame-slot { width: 300px; }
+        }
+
+        .floating-frame {
+          transition: box-shadow 450ms ease-out, border-color 450ms ease-out;
+          will-change: transform;
+        }
+        .floating-frame:hover {
+          border-color: rgba(255,255,255,0.22) !important;
+          box-shadow:
+            0 0 0 1px rgba(255,255,255,0.12) inset,
+            0 24px 70px -12px var(--frame-glow, rgba(192,132,252,0.35)),
+            0 0 40px -4px var(--frame-glow, rgba(192,132,252,0.25)) !important;
+        }
+
+        /* --- GPU layer hints: keep every 3D transform on its own
+           composited layer so floating cards never repaint siblings --- */
+        .floating-frame,
+        .floating-frame-slot,
+        .project-card,
+        .project-card__inner,
+        .glow-bubble,
+        .glow-bubble__orb,
+        .glow-bubble__ring {
+          backface-visibility: hidden;
+          -webkit-backface-visibility: hidden;
+          transform: translateZ(0);
+        }
+
+        /* --- Centered section utility: flex column + zero horizontal shift --- */
+        .section-center {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
+        }
+
+        /* --- Image defaults for perf: lazy-safe rendering + no jank --- */
+        img { max-width: 100%; display: block; }
+
+        /* --- Glowing Bubble (CSS replacement for Spline sphere) --- */
+        @keyframes bubble-spin { to { transform: rotate(360deg); } }
+        @keyframes bubble-halo { 0%,100% { opacity: 0.55; transform: scale(1); } 50% { opacity: 0.9; transform: scale(1.06); } }
+
+        .glow-bubble {
+          position: relative;
+          width: min(560px, 80vw);
+          aspect-ratio: 1 / 1;
+          display: grid;
+          place-items: center;
+          isolation: isolate;
+        }
+        .glow-bubble__halo {
+          position: absolute;
+          inset: -12%;
+          border-radius: 50%;
+          background:
+            radial-gradient(circle at 50% 50%,
+              rgba(192,132,252,0.55) 0%,
+              rgba(96,165,250,0.28) 35%,
+              rgba(34,211,238,0.14) 55%,
+              transparent 72%);
+          filter: blur(60px);
+          animation: bubble-halo 7s ease-in-out infinite;
+          pointer-events: none;
+          z-index: 0;
+        }
+        .glow-bubble__orb {
+          position: relative;
+          width: 68%;
+          height: 68%;
+          border-radius: 50%;
+          background:
+            radial-gradient(circle at 30% 25%,
+              rgba(255,255,255,0.55) 0%,
+              rgba(224,200,255,0.45) 14%,
+              rgba(168,85,247,0.55) 35%,
+              rgba(76,29,149,0.75) 65%,
+              rgba(12,14,28,0.95) 100%);
+          box-shadow:
+            inset -24px -36px 70px rgba(0,0,0,0.55),
+            inset 18px 24px 60px rgba(255,255,255,0.10),
+            0 40px 90px rgba(124,58,237,0.35),
+            0 0 120px rgba(124,58,237,0.25);
+          z-index: 2;
+        }
+        .glow-bubble__shine {
+          position: absolute;
+          top: 10%;
+          left: 16%;
+          width: 34%;
+          height: 22%;
+          border-radius: 50%;
+          background: radial-gradient(circle, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.0) 70%);
+          filter: blur(4px);
+          pointer-events: none;
+        }
+        .glow-bubble__ring {
+          position: absolute;
+          border-radius: 50%;
+          border: 1px solid rgba(192,132,252,0.22);
+          box-shadow: 0 0 30px rgba(192,132,252,0.18) inset;
+          pointer-events: none;
+          z-index: 1;
+        }
+        .glow-bubble__ring--lg { width: 92%; height: 92%; animation: bubble-spin 55s linear infinite; }
+        .glow-bubble__ring--sm {
+          width: 78%; height: 78%;
+          border-color: rgba(34,211,238,0.18);
+          animation: bubble-spin 38s linear infinite reverse;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          * { animation: none !important; transition: none !important; }
+        }
+      `}</style>
+
+      <BlobBackground />
+      <Navbar />
+
+      <main style={{ width: "100%", position: "relative" }}>
+        <Hero />
+        <AboutBio />
+        <ExperienceSection />
+        <GraphicDesignSection />
+        <UIUXSection />
+
+        <section
+          id="contact"
+          style={{
+            width: "100%",
+            display: "grid",
+            placeItems: "center",
+            paddingTop: 40,
+            paddingBottom: 80,
+            paddingLeft: "clamp(16px, 4vw, 48px)",
+            paddingRight: "clamp(16px, 4vw, 48px)",
+            margin: "0 auto",
+          }}
+        >
+          <div style={{ width: "100%", maxWidth: 1100, margin: "0 auto", display: "flex", justifyContent: "center" }}>
+            <ContactCard />
+          </div>
+        </section>
+      </main>
+
+      <Footer />
+    </div>
+  );
+}
